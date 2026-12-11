@@ -57,52 +57,64 @@ if _TEST then
 end
 
 -- ===========================================================================
--- Drop-in script (runs in the main Lua state via LoadModule).
+-- Drop-in entry point (runs in the main Lua state via LoadModule).
 -- ===========================================================================
 
-local home = os.getenv("HOME") or "/tmp"
-local stageRoot = home .. "/Library/Caches/PathOfBuilding-PoE2-Update"
+-- Upstream's opFileName argument is ignored: UpdateCheck.lua stages the update
+-- in the cache dir and records it in pending.txt.
+local function applyUpdate()
+	local home = os.getenv("HOME") or "/tmp"
+	local stageRoot = home .. "/Library/Caches/PathOfBuilding-PoE2-Update"
 
--- Which staged build did the check prepare?
-local pending = io.open(stageRoot .. "/pending.txt", "r")
-if not pending then
-	print("No staged update to apply.")
-	return
-end
-local tag = pending:read("*l")
-pending:close()
-if not tag or tag == "" then
-	print("No staged update to apply.")
-	return
+	-- Which staged build did the check prepare?
+	local pending = io.open(stageRoot .. "/pending.txt", "r")
+	if not pending then
+		print("No staged update to apply.")
+		return
+	end
+	local tag = pending:read("*l")
+	pending:close()
+	if not tag or tag == "" then
+		print("No staged update to apply.")
+		return
+	end
+
+	local stageDir = stageRoot .. "/" .. tag
+	local stagedApp = stageDir .. "/Path of Building (PoE2).app"
+	if not io.open(stagedApp .. "/Contents/MacOS/PathOfBuilding-PoE2", "r") then
+		print("Staged update is missing or incomplete.")
+		return
+	end
+
+	-- Resolve the running bundle from the script path
+	-- (<App>.app/Contents/Resources/src).
+	local scriptPath = (GetScriptPath and GetScriptPath()) or "."
+	local appPath = scriptPath:gsub("/Contents/Resources/src$", "")
+	if appPath == scriptPath or not appPath:match("%.app$") then
+		print("Couldn't locate the application bundle to update.")
+		return
+	end
+
+	local installerPath = stageDir .. "/installer.sh"
+	local file = io.open(installerPath, "w")
+	if not file then
+		print("Couldn't write the installer script.")
+		return
+	end
+	file:write(buildInstaller(appPath, stagedApp, stageRoot))
+	file:close()
+
+	print("Applying update " .. tag .. "...")
+	-- Launch the helper detached (& returns immediately) and quit so it can replace
+	-- the bundle and relaunch us.
+	SpawnProcess("/bin/sh " .. shquote(installerPath) .. " >/dev/null 2>&1 &")
+	Exit()
 end
 
-local stageDir = stageRoot .. "/" .. tag
-local stagedApp = stageDir .. "/Path of Building (PoE2).app"
-if not io.open(stagedApp .. "/Contents/MacOS/PathOfBuilding-PoE2", "r") then
-	print("Staged update is missing or incomplete.")
-	return
+-- From engine 0.24.0 on, launch:ApplyUpdate calls the function this module
+-- returns: LoadModule("UpdateApply")("Update/opFile.txt"). Older engines pass
+-- the op file to LoadModule and expect the module to do the work at load time.
+if ... then
+	return applyUpdate()
 end
-
--- Resolve the running bundle from the script path
--- (<App>.app/Contents/Resources/src).
-local scriptPath = (GetScriptPath and GetScriptPath()) or "."
-local appPath = scriptPath:gsub("/Contents/Resources/src$", "")
-if appPath == scriptPath or not appPath:match("%.app$") then
-	print("Couldn't locate the application bundle to update.")
-	return
-end
-
-local installerPath = stageDir .. "/installer.sh"
-local file = io.open(installerPath, "w")
-if not file then
-	print("Couldn't write the installer script.")
-	return
-end
-file:write(buildInstaller(appPath, stagedApp, stageRoot))
-file:close()
-
-print("Applying update " .. tag .. "...")
--- Launch the helper detached (& returns immediately) and quit so it can replace
--- the bundle and relaunch us.
-SpawnProcess("/bin/sh " .. shquote(installerPath) .. " >/dev/null 2>&1 &")
-Exit()
+return applyUpdate

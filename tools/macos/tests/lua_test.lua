@@ -161,5 +161,13 @@ do
 	ok(s:find('open "$APP"', 1, true) ~= nil, "installer relaunches")
 end
 
+-- UpdateApply as engine 0.24.0+ loads it: LoadModule("UpdateApply") with no
+-- argument must return the apply function and do nothing else yet.
+do
+	local chunk = assert(loadfile("macos/lua/UpdateApply.lua"))
+	local apply = chunk()
+	eq(type(apply), "function", "UpdateApply module returns its apply function")
+end
+
 print(string.format("Lua helper tests: %d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
