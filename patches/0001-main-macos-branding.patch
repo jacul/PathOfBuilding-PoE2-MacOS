@@ -1,6 +1,6 @@
 --- a/src/Modules/Main.lua
 +++ b/src/Modules/Main.lua
-@@ -14,6 +14,13 @@
+@@ -14,6 +14,13 @@ local m_sin = math.sin
  local m_cos = math.cos
  local m_pi = math.pi
  
@@ -14,32 +14,32 @@
  LoadModule("GameVersions")
  LoadModule("Modules/Common")
  LoadModule("Modules/CalcFormat")
-@@ -224,11 +231,11 @@
+@@ -244,11 +251,11 @@ function main:Init()
  	end
- 	self.controls.forkLabel = new("LabelControl", {"BOTTOMLEFT",self.anchorMain,"BOTTOMLEFT"}, {148, -26, 0, 16}, "")
+ 	self.controls.forkLabel = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 148, -26, 0, 16 }, "")
  	self.controls.forkLabel.label = function()
 -		return "^8PoB Community Fork"
 +		return "^8macOS port build "..macPortBuild
  	end
- 	self.controls.versionLabel = new("LabelControl", {"BOTTOMLEFT",self.anchorMain,"BOTTOMLEFT"}, {148, -2, 0, 16}, "")
+ 	self.controls.versionLabel = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 148, -2, 0, 16 }, "")
  	self.controls.versionLabel.label = function()
 -		return "^8Version: "..launch.versionNumber..(launch.versionBranch == "dev" and " (Dev)" or launch.versionBranch == "beta" and " (Beta)" or "")
 +		return "^8PoB "..launch.versionNumber..(launch.devMode and " (Dev)" or "")
  	end
- 	self.controls.devMode = new("LabelControl", {"BOTTOMLEFT",self.anchorMain,"BOTTOMLEFT"}, {0, -26, 0, 20}, colorCodes.NEGATIVE.."Dev Mode")
+ 	self.controls.devMode = new("LabelControl"):LabelControl({ "BOTTOMLEFT", self.anchorMain, "BOTTOMLEFT" }, { 0, -26, 0, 20 }, colorCodes.NEGATIVE .. "Dev Mode")
  	self.controls.devMode.shown = function()
-@@ -1439,10 +1446,10 @@
- 	controls.close = new("ButtonControl", {"TOPRIGHT",nil,"TOPRIGHT"}, {-10, 10, 50, 20}, "Close", function()
+@@ -1485,10 +1492,10 @@ function main:OpenAboutPopup(helpSectionIndex)
+ 	controls.close = new("ButtonControl"):ButtonControl({ "TOPRIGHT", nil, "TOPRIGHT" }, { -10, 10, 50, 20 }, "Close", function()
  		self:ClosePopup()
  	end)
--	controls.version = new("LabelControl", nil, {0, 18, 0, 18}, "^7Path of Building Community Fork v"..launch.versionNumber)
--	controls.forum = new("LabelControl", nil, {0, 36, 0, 18}, "^7Based on Openarl's Path of Building")
--	controls.github = new("ButtonControl", nil, {0, 62, 480, 18}, "^7GitHub page: ^x4040FFhttps://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2", function(control)
+-	controls.version = new("LabelControl"):LabelControl(nil, { 0, 18, 0, 18 }, "^7Path of Building Community Fork v" .. launch.versionNumber)
+-	controls.forum = new("LabelControl"):LabelControl(nil, { 0, 36, 0, 18 }, "^7Based on Openarl's Path of Building")
+-	controls.github = new("ButtonControl"):ButtonControl(nil, { 0, 62, 480, 18 }, "^7GitHub page: ^x4040FFhttps://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2", function(control)
 -		OpenURL("https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2")
-+	controls.version = new("LabelControl", nil, {0, 18, 0, 18}, "^7Path of Building (PoE2) - macOS Port (PoB "..launch.versionNumber..", build "..macPortBuild..")")
-+	controls.forum = new("LabelControl", nil, {0, 36, 0, 18}, "^7Native macOS port - based on Path of Building Community (PoE2)")
-+	controls.github = new("ButtonControl", nil, {0, 62, 480, 18}, "^7GitHub page: ^x4040FFhttps://github.com/jacul/PathOfBuilding-PoE2-MacOS", function(control)
++	controls.version = new("LabelControl"):LabelControl(nil, { 0, 18, 0, 18 }, "^7Path of Building (PoE2) - macOS Port (PoB "..launch.versionNumber..", build "..macPortBuild..")")
++	controls.forum = new("LabelControl"):LabelControl(nil, { 0, 36, 0, 18 }, "^7Native macOS port - based on Path of Building Community (PoE2)")
++	controls.github = new("ButtonControl"):ButtonControl(nil, { 0, 62, 480, 18 }, "^7GitHub page: ^x4040FFhttps://github.com/jacul/PathOfBuilding-PoE2-MacOS", function(control)
 +		OpenURL("https://github.com/jacul/PathOfBuilding-PoE2-MacOS")
  	end)
- 	controls.verLabel = new("ButtonControl", {"TOPLEFT", nil, "TOPLEFT"}, {10, 85, 100, 18}, "^7Version history:", function()
+ 	controls.verLabel = new("ButtonControl"):ButtonControl({ "TOPLEFT", nil, "TOPLEFT" }, { 10, 85, 100, 18 }, "^7Version history:", function()
  		controls.changelog.list = changeList
