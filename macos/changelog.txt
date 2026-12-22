@@ -1,3 +1,7 @@
+VERSION[0.27.0-macos.22][2026/12/22]
+
+* Update the bundled Path of Building engine to v0.27.0
+
 VERSION[0.26.0-macos.21][2026/12/16]
 
 * Update the bundled Path of Building engine to v0.26.0
