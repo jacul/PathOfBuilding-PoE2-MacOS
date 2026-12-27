@@ -84,10 +84,15 @@ When it needs a person, it opens an issue and assigns it to the repository owner
 | `failed` | A step failed. It does not try vX again while the issue is open. | Fix the cause, then close the issue to try again. |
 | `needs a review` | Upstream changed code that the port's in-app updater depends on. | Read the change. Close the issue to release vX as it is. |
 | `is blocked by unreleased changes` | `develop` has changes to the app that are not released. | Release them by hand, together with vX. |
-| `is delayed` | GitHub has had no free macOS runner for a day. It still tries at each run. | Wait, or release by hand. |
+| `is delayed` | GitHub has had no free macOS runner for a day. It continues to try. | Wait, or release by hand. |
 
 `Automatic release check failed` means that it could not find out if there is a
 new release. All of these issues close by themselves when the port is up to date.
+
+GitHub is often short of macOS runners, and it cancels a job that waits for 15
+minutes. The workflow then starts itself again, up to 20 times in a row, and once
+more at the next scheduled check. To stop it, cancel the run while it waits. A dry
+run and a pull request do not start again by themselves.
 
 To try it without a push or a release, run the workflow by hand with **dry_run**.
 A pull request that changes the automation also does a dry run. To turn the

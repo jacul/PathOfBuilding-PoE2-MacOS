@@ -16,6 +16,10 @@ on:
         description: 'Build and test only; do not push or publish'
         type: boolean
         default: false
+      try:
+        description: 'Set by the workflow when it tries again for a macOS runner'
+        type: string
+        default: '1'
   # A pull request that changes the automation tries it with a dry run.
   pull_request:
     paths:
@@ -105,13 +109,13 @@ jobs:
 
   report:
     needs: [check, release]
-    if: always() && github.event_name != 'pull_request' && (needs.check.result != 'success' || !contains(fromJSON('["success", "skipped"]'), needs.release.result))
+    if: always() && github.event_name != 'pull_request' && inputs.dry_run != true && (needs.check.result != 'success' || !contains(fromJSON('["success", "skipped"]'), needs.release.result))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       issues: write
-      actions: read
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -122,4 +126,5 @@ jobs:
           CHECK_RESULT: ${{ needs.check.result }}
           RELEASE_RESULT: ${{ needs.release.result }}
           UPSTREAM_TAG: ${{ needs.check.outputs.upstream }}
+          TRY: ${{ inputs.try || '1' }}
         run: tools/macos/auto_release.sh report

@@ -7,7 +7,8 @@
 #   check    decide what to do; writes action, upstream and ref to GITHUB_OUTPUT
 #   build    make the release commit, tag and package locally, then test them
 #   publish  push the commit and tag, then create the GitHub release
-#   report   open an issue when the release job failed, or never got a runner
+#   report   open an issue when the release job failed; start a new run when it
+#            never got a runner
 #
 # Closing an issue that this script opened means "go on": the next run tries the
 # release again. Only issues opened by the workflow's own account count, because
@@ -28,6 +29,7 @@ zip="PathOfBuilding-PoE2-macos-arm64.zip"
 issue_prefix="Automatic release"
 run_url="${GITHUB_SERVER_URL:-https://github.com}/${repo}/actions/runs/${GITHUB_RUN_ID:-0}"
 dry_run="${DRY_RUN:-false}"
+max_tries=20 # runs in a row without a macOS runner: more than 5 hours
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -233,7 +235,8 @@ publish() {
 
 # ---- report ------------------------------------------------------------------
 report() {
-  local upstream="${UPSTREAM_TAG:-}" runner age
+  local upstream="${UPSTREAM_TAG:-}" try="${TRY:-1}" job runner waited age
+  [[ "${try}" =~ ^[0-9]{1,3}$ ]] || die "strange TRY: ${try}"
   if [[ "${CHECK_RESULT:?}" != success ]]; then
     open_issue "${issue_prefix} check failed" \
 "The scheduled job could not find out if upstream has a new release. It tries again at the next run. This issue closes by itself when the port is up to date."
@@ -241,18 +244,31 @@ report() {
   fi
   case "${RELEASE_RESULT:?}" in success|skipped) return 0 ;; esac
 
-  # A job that GitHub never gave a runner has no runner name.
-  runner="$(retry gh api "repos/${repo}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT:-1}/jobs" \
-    --jq '.jobs[] | select(.name == "release") | .runner_name // ""')" || die "cannot read the job"
-  if [[ -z "${runner}" ]]; then
+  # A job that GitHub never gave a runner has no runner name. GitHub cancels it
+  # after 15 minutes; a shorter wait means that a person cancelled it.
+  job="$(retry gh api "repos/${repo}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT:-1}/jobs" \
+    --jq '.jobs[] | select(.name == "release") | "\((.completed_at | fromdate) - (.created_at | fromdate)) \(.runner_name // "")"')" \
+    || die "cannot read the job"
+  read -r waited runner <<< "${job}"
+  [[ "${waited}" =~ ^[0-9]+$ ]] || die "cannot read the release job: ${job:-not found}"
+  if [[ -z "${runner}" ]] && [[ "${RELEASE_RESULT}" != cancelled || "${waited}" -ge 840 ]]; then
     age="$(retry gh api "repos/${upstream_repo}/releases/tags/${upstream}" \
       --jq '(now - (.published_at | fromdate)) / 3600 | floor')" || die "cannot read ${upstream}"
     echo "GitHub had no free macOS runner. ${upstream} is ${age} hours old."
     if (( age >= 24 )); then
       open_issue "${issue_prefix} of ${upstream} is delayed" \
-"GitHub has had no free macOS runner for this release for more than a day. The job tries again at each scheduled run, and this issue closes by itself after the release.
+"GitHub has had no free macOS runner for this release for more than a day. The job continues to try, and this issue closes by itself after the release.
 
 To release now, run \`tools/macos/release.sh ${upstream}\` on a Mac, or upload a local build (see RELEASE.md)."
+    fi
+    # Runners are short for hours at a time, and GitHub does not let a job wait
+    # longer. workflow_dispatch is one of the few events this token can start.
+    if (( 10#${try} < max_tries )); then
+      retry gh workflow run auto-release.yml --repo "${repo}" --ref "${GITHUB_REF_NAME:?}" \
+        -f "try=$(( 10#${try} + 1 ))" || die "cannot start the next try"
+      echo "Started try $(( 10#${try} + 1 )) of ${max_tries}."
+    else
+      echo "That was try ${try} of ${max_tries}. The next scheduled run starts again."
     fi
   elif [[ "${RELEASE_RESULT}" == cancelled ]]; then
     echo "The release job was cancelled by hand."

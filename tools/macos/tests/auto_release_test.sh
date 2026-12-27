@@ -34,6 +34,7 @@ case "$1 $2" in
   "issue list") show "issues-${state}.json" ;;
   "issue create") echo "issue create: $6" >> "${GH_STATE}/calls" ;;
   "issue close") echo "issue close: $3" >> "${GH_STATE}/calls" ;;
+  "workflow run") echo "workflow run: $3 ${*: -1}" >> "${GH_STATE}/calls" ;;
   "release create") cat > "${GH_STATE}/notes"; echo "release create: $3" >> "${GH_STATE}/calls" ;;
   *) echo "fake gh: unexpected: $*" >&2; exit 1 ;;
 esac
@@ -69,7 +70,7 @@ setup() { # a port at v1.0.0-macos.5, published, with upstream at v1.0.0
 auto() { # auto <command> [VAR=value ...]
   local cmd="$1"; shift
   # The workflow itself runs these tests, so drop the values it sets.
-  env -u DRY_RUN -u ACTION -u UPSTREAM_TAG -u CHECK_RESULT -u RELEASE_RESULT \
+  env -u DRY_RUN -u ACTION -u UPSTREAM_TAG -u CHECK_RESULT -u RELEASE_RESULT -u TRY GITHUB_REF_NAME=main \
     PATH="${work}/bin:${PATH}" GH_STATE="${work}/gh" GITHUB_REPOSITORY=owner/port GITHUB_RUN_ID=1 \
     GITHUB_OUTPUT="" AUTO_RELEASE_ROOT="${work}/repo" AUTO_RELEASE_RETRY_DELAY=0 "$@" \
     "${repo_root}/tools/macos/auto_release.sh" "${cmd}" > "${work}/out" 2>&1
@@ -126,17 +127,27 @@ decides publish - "dry run without a new engine: packages the current one"
 
 # report
 hours_ago() { jq -n --argjson h "$1" '{published_at: (now - $h * 3600 | todate)}' > "${work}/gh/upstream.json"; }
-reports() { # reports <issue title, or -> <test name>
+reports() { # reports <issue title, or -> <test name> [number of the try it starts]
   local want=""; [[ "$1" == - ]] || want="issue create: $1"
+  [[ -z "${3:-}" ]] || want="${want:+${want}$'\n'}workflow run: auto-release.yml try=$3"
   [[ "$(cat "${work}/gh/calls")" == "${want}" ]] && pass "$2" || bad "$2"
 }
-job() { jq -n --arg r "$1" '{jobs: [{name: "check", runner_name: "x"}, {name: "release", runner_name: $r}]}' > "${work}/gh/jobs.json"; }
+job() { # job <runner name> [seconds from start to end]
+  jq -n --arg r "$1" --argjson s "${2:-902}" '{jobs: [{name: "check", runner_name: "x"},
+    {name: "release", runner_name: $r, created_at: (now - $s | todate), completed_at: (now | todate)}]}' > "${work}/gh/jobs.json"
+}
 setup; job runner-1; auto report CHECK_RESULT=success RELEASE_RESULT=failure UPSTREAM_TAG=v1.1.0
 reports "Automatic release of v1.1.0 failed" "failed job: opens an issue"
 setup; job ""; hours_ago 3; auto report CHECK_RESULT=success RELEASE_RESULT=failure UPSTREAM_TAG=v1.1.0
-reports - "no runner for 3 hours: stays quiet"
+reports - "no runner: tries again, without an issue" 2
+setup; job ""; hours_ago 3; auto report CHECK_RESULT=success RELEASE_RESULT=cancelled UPSTREAM_TAG=v1.1.0 TRY=19
+reports - "no runner on try 19: starts try 20" 20
+setup; job ""; hours_ago 3; auto report CHECK_RESULT=success RELEASE_RESULT=cancelled UPSTREAM_TAG=v1.1.0 TRY=20
+reports - "no runner on try 20: waits for the schedule"
+setup; job "" 300; hours_ago 30; auto report CHECK_RESULT=success RELEASE_RESULT=cancelled UPSTREAM_TAG=v1.1.0
+reports - "cancelled by hand while it waits: stops"
 setup; job ""; hours_ago 30; auto report CHECK_RESULT=success RELEASE_RESULT=cancelled UPSTREAM_TAG=v1.1.0
-reports "Automatic release of v1.1.0 is delayed" "no runner for 30 hours: opens an issue"
+reports "Automatic release of v1.1.0 is delayed" "no runner for 30 hours: opens an issue and tries again" 2
 setup; job runner-1; auto report CHECK_RESULT=success RELEASE_RESULT=cancelled UPSTREAM_TAG=v1.1.0
 reports - "cancelled by hand: stays quiet"
 setup; auto report CHECK_RESULT=failure RELEASE_RESULT=skipped
