@@ -64,7 +64,7 @@ Prerequisites (via Homebrew): `cmake ninja sdl3 luajit curl zlib zstd`.
 ### Automatic engine releases
 
 The **Auto release** workflow (`.github/workflows/auto-release.yml`) checks for a
-new upstream release every 4 hours. When there is one, it does the scripted
+new upstream release twice a day. When there is one, it does the scripted
 release below on a macOS runner, tests the packaged app, pushes `main` +
 `develop` + tag, and publishes the GitHub release. It stays silent when all goes
 well. The logic is in `tools/macos/auto_release.sh`.

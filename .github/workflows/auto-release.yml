@@ -8,8 +8,8 @@ name: Auto release
 # does not start macos-release.yml. That workflow still builds tags pushed by hand.
 on:
   schedule:
-    # Every 4 hours. Not on the hour, when GitHub delays or drops scheduled runs.
-    - cron: '23 */4 * * *'
+    # Twice a day. Not on the hour, when GitHub delays or drops scheduled runs.
+    - cron: '23 3,15 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
