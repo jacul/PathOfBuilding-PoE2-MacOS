@@ -61,6 +61,38 @@ Prerequisites (via Homebrew): `cmake ninja sdl3 luajit curl zlib zstd`.
 - `main` — production; each release lands here and is tagged.
 - Feature work can branch off `develop` as `feature/<name>` and merge back.
 
+### Automatic engine releases
+
+The **Auto release** workflow (`.github/workflows/auto-release.yml`) checks for a
+new upstream release every 4 hours. When there is one, it does the scripted
+release below on a macOS runner, tests the packaged app, pushes `main` +
+`develop` + tag, and publishes the GitHub release. It stays silent when all goes
+well. The logic is in `tools/macos/auto_release.sh`.
+
+It publishes the release itself: a push made with a workflow's token does not
+start other workflows, so **macOS release** builds only tags pushed by hand.
+
+`tools/macos/smoke_test.sh` tests the package. PoB shows Lua errors in a popup
+and keeps running, so an app that stays open can still be broken. The test opens
+a new build in a copy of the app, draws every tab, runs the updater's apply step,
+and fails on the first Lua error.
+
+When it needs a person, it opens an issue and assigns it to the repository owner:
+
+| Issue: "Automatic release of vX …" | Meaning | What to do |
+|---|---|---|
+| `failed` | A step failed. It does not try vX again while the issue is open. | Fix the cause, then close the issue to try again. |
+| `needs a review` | Upstream changed code that the port's in-app updater depends on. | Read the change. Close the issue to release vX as it is. |
+| `is blocked by unreleased changes` | `develop` has changes to the app that are not released. | Release them by hand, together with vX. |
+| `is delayed` | GitHub has had no free macOS runner for a day. It still tries at each run. | Wait, or release by hand. |
+
+`Automatic release check failed` means that it could not find out if there is a
+new release. All of these issues close by themselves when the port is up to date.
+
+To try it without a push or a release, run the workflow by hand with **dry_run**.
+A pull request that changes the automation also does a dry run. To turn the
+automation off, disable the workflow in the Actions tab.
+
 ### Engine catch-up release (scripted)
 
 When the only change is a new upstream engine release, one script does the

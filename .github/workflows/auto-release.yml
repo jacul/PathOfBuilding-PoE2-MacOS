@@ -1,0 +1,125 @@
+name: Auto release
+# Releases the port when upstream publishes a new engine: it runs release.sh,
+# tests the packaged app, pushes main + develop + tag, and publishes the GitHub
+# release. It opens an issue when that needs a person. The logic is in
+# tools/macos/auto_release.sh; see "Automatic engine releases" in RELEASE.md.
+#
+# It publishes the release itself, because a push made with the workflow's token
+# does not start macos-release.yml. That workflow still builds tags pushed by hand.
+on:
+  schedule:
+    # Every 4 hours. Not on the hour, when GitHub delays or drops scheduled runs.
+    - cron: '23 */4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and test only; do not push or publish'
+        type: boolean
+        default: false
+  # A pull request that changes the automation tries it with a dry run.
+  pull_request:
+    paths:
+      - .github/workflows/auto-release.yml
+      - tools/macos/auto_release.sh
+      - tools/macos/release.sh
+      - tools/macos/smoke_test.sh
+      - tools/macos/lib/smoke_probe.lua
+
+permissions: {}
+
+concurrency:
+  group: auto-release-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+
+env:
+  DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    outputs:
+      action: ${{ steps.check.outputs.action }}
+      upstream: ${{ steps.check.outputs.upstream }}
+      ref: ${{ steps.check.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.ref || 'develop' }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/macos/auto_release.sh check
+      # GitHub turns a schedule off after 60 days without activity in the
+      # repository, and upstream has had longer breaks than that.
+      - name: Keep the schedule on
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable auto-release.yml --repo "$GITHUB_REPOSITORY"
+
+  release:
+    needs: check
+    if: needs.check.outputs.action != 'none'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      issues: write
+    env:
+      ACTION: ${{ needs.check.outputs.action }}
+      UPSTREAM_TAG: ${{ needs.check.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.ref || needs.check.outputs.ref }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      # release.sh works on local develop and main branches.
+      - name: Prepare the branches
+        run: |
+          git checkout -q -B develop
+          git branch -f main origin/main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Install build tools
+        run: brew install cmake ninja pkgconf
+      # Exports PKG_CONFIG_PATH and more to the next steps, so the package that is
+      # tested here is the one that is published.
+      - name: Build SDL3, LuaJIT and zstd for the app's minimum macOS
+        run: tools/macos/build_deps.sh
+      - name: Build, package and test
+        run: tools/macos/auto_release.sh build
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/macos/auto_release.sh publish
+
+  report:
+    needs: [check, release]
+    if: always() && github.event_name != 'pull_request' && (needs.check.result != 'success' || !contains(fromJSON('["success", "skipped"]'), needs.release.result))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: develop
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          UPSTREAM_TAG: ${{ needs.check.outputs.upstream }}
+        run: tools/macos/auto_release.sh report
