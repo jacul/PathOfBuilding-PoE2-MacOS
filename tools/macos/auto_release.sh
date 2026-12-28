@@ -66,8 +66,10 @@ is_published() { # is_published <port tag>
 # ---- issues ------------------------------------------------------------------
 issue_numbers() { # issue_numbers <open|closed> <title, or prefix ending in *>
   local list
-  list="$(retry gh issue list --repo "${repo}" --state "$1" --author "app/github-actions" \
-    --limit 200 --json number,title --jq '.[] | "\(.number)\t\(.title)"')" \
+  # The REST list is up to date at once; the search behind "gh issue list" is not.
+  list="$(retry gh api --method GET --paginate "repos/${repo}/issues" -f state="$1" \
+    -f creator="github-actions[bot]" -f per_page=100 \
+    --jq '.[] | select(.pull_request | not) | "\(.number)\t\(.title)"')" \
     || die "cannot list the issues of ${repo}"
   local number title
   while IFS=$'\t' read -r number title; do

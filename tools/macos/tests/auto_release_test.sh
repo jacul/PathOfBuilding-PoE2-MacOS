@@ -15,14 +15,20 @@ bad()  { echo "  FAIL: $1"; fail=1; sed 's/^/        /' "${work}/out"; }
 mkdir -p "${work}/bin"
 cat > "${work}/bin/gh" <<'GH'
 #!/usr/bin/env bash
-jq_filter=.; args=("$@"); state=open
+jq_filter=.; args=("$@"); state=open; creator=""
 for (( i = 0; i < $#; i++ )); do
   case "${args[i]}" in
     --jq|-q) jq_filter="${args[i+1]}" ;;
-    --state) state="${args[i+1]}" ;;
+    state=*) state="${args[i]#state=}" ;;
+    creator=*) creator="${args[i]#creator=}" ;;
   esac
 done
 show() { [[ -f "${GH_STATE}/$1" ]] || { echo "gh: not found: $1" >&2; exit 1; }; jq -r "${jq_filter}" "${GH_STATE}/$1"; }
+# The issue list, only for the name that GitHub gives the workflow's account.
+if [[ "$*" == "api --method GET --paginate repos/owner/port/issues "* ]]; then
+  if [[ "${creator}" == "github-actions[bot]" ]]; then show "issues-${state}.json"; fi
+  exit 0
+fi
 case "$1 $2" in
   "api repos/"*"/releases/latest") show latest.json ;;
   "api repos/"*"/releases/tags/"*) show upstream.json ;;
@@ -31,7 +37,6 @@ case "$1 $2" in
   "release list") show releases.json ;;
   "release view") show view.json ;;
   "run list") show runs.json ;;
-  "issue list") show "issues-${state}.json" ;;
   "issue create") echo "issue create: $6" >> "${GH_STATE}/calls" ;;
   "issue close") echo "issue close: $3" >> "${GH_STATE}/calls" ;;
   "workflow run") echo "workflow run: $3 ${*: -1}" >> "${GH_STATE}/calls" ;;
@@ -154,6 +159,9 @@ setup; auto report CHECK_RESULT=failure RELEASE_RESULT=skipped
 reports "Automatic release check failed" "failed check: opens an issue"
 setup; echo '[{"number":3,"title":"Automatic release check failed"}]' > "${work}/gh/issues-open.json"; auto report CHECK_RESULT=failure RELEASE_RESULT=skipped
 reports - "does not open the same issue twice"
+setup; job ""; hours_ago 30; echo '[{"number":3,"title":"Automatic release of v1.1.0 is delayed"}]' > "${work}/gh/issues-open.json"
+auto report CHECK_RESULT=success RELEASE_RESULT=cancelled UPSTREAM_TAG=v1.1.0 TRY=2
+reports - "still no runner: tries again, without a second issue" 3
 
 # publish
 package() { # what release.sh leaves behind: a commit, main, a tag and a zip
